@@ -1,0 +1,1180 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Laporan Penjualan — KasirKu POS</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        fontFamily: {
+          sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+          mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace']
+        },
+        keyframes: {
+          fadeUp: { '0%': { opacity: 0, transform: 'translateY(10px)' }, '100%': { opacity: 1, transform: 'translateY(0)' } },
+          toastIn: { '0%': { opacity: 0, transform: 'translateY(18px) scale(.96)' }, '100%': { opacity: 1, transform: 'translateY(0) scale(1)' } }
+        },
+        animation: {
+          fadeUp: 'fadeUp .35s cubic-bezier(.16,1,.3,1) both',
+          toastIn: 'toastIn .25s cubic-bezier(.16,1,.3,1)'
+        }
+      }
+    }
+  }
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  html { -webkit-tap-highlight-color: transparent; }
+  body { background-color: #F1F5F9; }
+
+  .nice-scroll::-webkit-scrollbar { width: 8px; height: 8px; }
+  .nice-scroll::-webkit-scrollbar-track { background: transparent; }
+  .nice-scroll::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 99px; border: 2px solid transparent; background-clip: content-box; }
+  .nice-scroll::-webkit-scrollbar-thumb:hover { background: #94A3B8; background-clip: content-box; }
+
+  .kpi-card { transition: transform .18s cubic-bezier(.16,1,.3,1), box-shadow .18s ease; }
+  .kpi-card:hover { transform: translateY(-3px); }
+
+  .period-btn { transition: all .18s ease; }
+  .table-row { transition: background-color .14s ease; }
+  .table-row:hover { background-color: #F8FAFC; }
+
+  .modal-backdrop { backdrop-filter: blur(4px); }
+
+  @media print {
+    body * { visibility: hidden !important; }
+    #detailPaper, #detailPaper * { visibility: visible !important; }
+    #detailPaper { position: absolute !important; left: 0 !important; top: 0 !important; margin: 0 !important; box-shadow: none !important; }
+    .no-print { display: none !important; }
+  }
+</style>
+</head>
+
+<body class="font-sans text-slate-800 antialiased selection:bg-emerald-200 selection:text-emerald-900">
+
+<!-- ================= HEADER ================= -->
+<header class="sticky top-0 z-30 bg-white/90 backdrop-blur border-b border-slate-200 shadow-[0_1px_3px_rgba(15,23,42,.06)]">
+  <div class="max-w-[1500px] mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center gap-3 justify-between">
+
+    <div class="flex items-center gap-3 min-w-0">
+      <a href="index.html"
+         class="group flex items-center gap-2 pl-2.5 pr-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-white border border-slate-200 hover:border-emerald-300 text-slate-600 hover:text-emerald-600 text-sm font-bold transition shrink-0">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" class="transition-transform group-hover:-translate-x-0.5"><path d="m15 18-6-6 6-6"/></svg>
+        <span class="hidden sm:inline">Kasir</span>
+      </a>
+
+      <div class="min-w-0">
+        <div class="flex items-center gap-2">
+          <div class="h-8 w-8 shrink-0 rounded-lg bg-gradient-to-br from-blue-500 to-indigo-600 grid place-items-center shadow-md shadow-blue-500/30">
+            <svg class="w-4 h-4 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m7 14 4-4 3 3 5-6"/></svg>
+          </div>
+          <div class="min-w-0">
+            <h1 class="font-extrabold text-[17px] leading-tight text-slate-900 truncate">Laporan Penjualan</h1>
+            <p id="rangeLabel" class="text-[11px] text-slate-400 leading-tight truncate">—</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2.5">
+      <div class="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-full bg-blue-50 text-blue-700 border border-blue-100 text-xs font-semibold">
+        <span class="h-2 w-2 rounded-full bg-blue-500 animate-pulse"></span> Data Dummy
+      </div>
+      <button id="exportBtn"
+        class="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-bold shadow-lg shadow-emerald-500/25 active:scale-95 transition">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>
+        <span class="hidden xs:inline sm:inline">Export CSV</span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main class="max-w-[1500px] mx-auto px-4 sm:px-6 py-5 space-y-5">
+
+  <!-- ================= FILTER PERIODE ================= -->
+  <section class="bg-white rounded-2xl border border-slate-100 shadow-[0_1px_3px_rgba(15,23,42,.07),0_8px_24px_-18px_rgba(15,23,42,.3)] p-3.5 sm:p-4 flex flex-col md:flex-row md:items-center gap-3.5 justify-between animate-fadeUp">
+
+    <div class="flex flex-col sm:flex-row sm:items-center gap-3">
+      <span class="text-xs font-bold text-slate-400 uppercase tracking-wider">Periode</span>
+      <div id="periodGroup" class="flex bg-slate-100 rounded-xl p-1 gap-1 overflow-x-auto nice-scroll">
+        <button data-period="today"  class="period-btn whitespace-nowrap px-4 py-2.5 rounded-lg text-sm font-bold">Hari Ini</button>
+        <button data-period="7d"     class="period-btn whitespace-nowrap px-4 py-2.5 rounded-lg text-sm font-bold">7 Hari Terakhir</button>
+        <button data-period="month"  class="period-btn whitespace-nowrap px-4 py-2.5 rounded-lg text-sm font-bold">Bulan Ini</button>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-3">
+      <div class="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" class="text-slate-400"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+        <span id="rangeText" class="font-semibold text-slate-600 whitespace-nowrap">—</span>
+      </div>
+      <div class="hidden sm:flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-emerald-50 border border-emerald-100 text-sm">
+        <span id="txCountChip" class="font-extrabold text-emerald-600 tabular-nums">0</span>
+        <span class="text-emerald-700/70 font-medium">transaksi</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 4 KPI CARD ================= -->
+  <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+
+    <!-- Omzet -->
+    <article class="kpi-card bg-white rounded-2xl border border-slate-100 p-4 sm:p-5 shadow-[0_1px_3px_rgba(15,23,42,.07),0_10px_28px_-20px_rgba(15,23,42,.35)] animate-fadeUp">
+      <div class="flex items-start justify-between gap-3">
+        <div class="h-11 w-11 rounded-xl bg-emerald-100 text-emerald-600 grid place-items-center shrink-0">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1v22"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+        </div>
+        <span id="revDelta" class="text-[11px] font-bold px-2 py-1 rounded-lg bg-slate-100 text-slate-500">—</span>
+      </div>
+      <p class="mt-3.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">Total Omzet</p>
+      <p id="kpiRevenue" class="mt-1 text-[26px] leading-tight font-extrabold text-slate-900 tabular-nums truncate">Rp 0</p>
+      <p class="mt-1.5 text-[11.5px] text-slate-400 font-medium">Pendapatan kotor periode ini</p>
+    </article>
+
+    <!-- Transaksi -->
+    <article class="kpi-card bg-white rounded-2xl border border-slate-100 p-4 sm:p-5 shadow-[0_1px_3px_rgba(15,23,42,.07),0_10px_28px_-20px_rgba(15,23,42,.35)] animate-fadeUp" style="animation-delay:.05s">
+      <div class="flex items-start justify-between gap-3">
+        <div class="h-11 w-11 rounded-xl bg-blue-100 text-blue-600 grid place-items-center shrink-0">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2v20l2-1.5L8 22l2-1.5L12 22l2-1.5L16 22l2-1.5L20 22V2l-2 1.5L16 2l-2 1.5L12 2l-2 1.5L8 2 6 3.5Z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>
+        </div>
+        <span id="txDelta" class="text-[11px] font-bold px-2 py-1 rounded-lg bg-slate-100 text-slate-500">—</span>
+      </div>
+      <p class="mt-3.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">Total Transaksi</p>
+      <p id="kpiTx" class="mt-1 text-[26px] leading-tight font-extrabold text-slate-900 tabular-nums">0</p>
+      <p class="mt-1.5 text-[11.5px] text-slate-400 font-medium">Rata-rata belanja <span id="kpiAov" class="font-bold text-slate-600">Rp 0</span> / struk</p>
+    </article>
+
+    <!-- Profit -->
+    <article class="kpi-card bg-white rounded-2xl border border-slate-100 p-4 sm:p-5 shadow-[0_1px_3px_rgba(15,23,42,.07),0_10px_28px_-20px_rgba(15,23,42,.35)] animate-fadeUp" style="animation-delay:.1s">
+      <div class="flex items-start justify-between gap-3">
+        <div class="h-11 w-11 rounded-xl bg-amber-100 text-amber-600 grid place-items-center shrink-0">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><rect x="7" y="12" width="3" height="6"/><rect x="12" y="8" width="3" height="10"/><rect x="17" y="5" width="3" height="13"/></svg>
+        </div>
+        <span id="kpiMargin" class="text-[11px] font-bold px-2 py-1 rounded-lg bg-amber-50 text-amber-600">—</span>
+      </div>
+      <p class="mt-3.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">Estimasi Profit Bersih</p>
+      <p id="kpiProfit" class="mt-1 text-[26px] leading-tight font-extrabold text-slate-900 tabular-nums truncate">Rp 0</p>
+      <p class="mt-1.5 text-[11.5px] text-slate-400 font-medium">Omzet dikurangi harga modal barang</p>
+    </article>
+
+    <!-- Produk Terlaris -->
+    <article class="kpi-card bg-white rounded-2xl border border-slate-100 p-4 sm:p-5 shadow-[0_1px_3px_rgba(15,23,42,.07),0_10px_28px_-20px_rgba(15,23,42,.35)] animate-fadeUp" style="animation-delay:.15s">
+      <div class="flex items-start justify-between gap-3">
+        <div class="h-11 w-11 rounded-xl bg-violet-100 text-violet-600 grid place-items-center shrink-0">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9a6 6 0 0 0 12 0V3H6Z"/><path d="M6 5H3a3 3 0 0 0 3 3M18 5h3a3 3 0 0 1-3 3"/><path d="M6 13v8M18 13v8M9 21h6"/></svg>
+        </div>
+        <span class="text-[11px] font-bold px-2 py-1 rounded-lg bg-violet-50 text-violet-600">Terlaris</span>
+      </div>
+      <p class="mt-3.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">Produk Terlaris</p>
+      <p id="kpiTopName" class="mt-1 text-[22px] leading-tight font-extrabold text-slate-900 truncate">—</p>
+      <p class="mt-1.5 text-[11.5px] text-slate-400 font-medium"><span id="kpiTopQty" class="font-bold text-slate-600 tabular-nums">0</span> terjual · <span id="kpiTopShare" class="font-bold text-slate-600">0%</span> dari total item</p>
+    </article>
+  </section>
+
+  <!-- ================= GRAFIK ================= -->
+  <section class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+
+    <!-- Tren Penjualan -->
+    <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-100 shadow-[0_1px_3px_rgba(15,23,42,.07),0_10px_28px_-20px_rgba(15,23,42,.35)] p-4 sm:p-5 animate-fadeUp" style="animation-delay:.2s">
+      <div class="flex flex-wrap items-start justify-between gap-3 mb-1">
+        <div>
+          <h2 class="font-extrabold text-slate-900">Tren Penjualan</h2>
+          <p id="trendSubtitle" class="text-xs text-slate-400 mt-0.5">Omzet per hari</p>
+        </div>
+        <div class="flex bg-slate-100 rounded-lg p-0.5 gap-0.5">
+          <button data-ctype="line" class="ctype-btn px-3 py-1.5 rounded-md text-[11px] font-bold transition">Garis</button>
+          <button data-ctype="bar"  class="ctype-btn px-3 py-1.5 rounded-md text-[11px] font-bold transition">Batang</button>
+        </div>
+      </div>
+
+      <div class="relative h-[260px] sm:h-[300px] mt-2">
+        <canvas id="trendChart"></canvas>
+      </div>
+
+      <div class="mt-3.5 grid grid-cols-3 gap-2.5">
+        <div class="rounded-xl bg-slate-50 border border-slate-100 px-3 py-2.5">
+          <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Rata-rata/hari</p>
+          <p id="statAvgDay" class="text-sm font-extrabold text-slate-800 tabular-nums mt-0.5">Rp 0</p>
+        </div>
+        <div class="rounded-xl bg-slate-50 border border-slate-100 px-3 py-2.5">
+          <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Hari Terbaik</p>
+          <p id="statBestDay" class="text-sm font-extrabold text-slate-800 tabular-nums mt-0.5">—</p>
+        </div>
+        <div class="rounded-xl bg-slate-50 border border-slate-100 px-3 py-2.5">
+          <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Puncak Jam</p>
+          <p id="statPeakHour" class="text-sm font-extrabold text-slate-800 tabular-nums mt-0.5">—</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Metode Pembayaran -->
+    <div class="bg-white rounded-2xl border border-slate-100 shadow-[0_1px_3px_rgba(15,23,42,.07),0_10px_28px_-20px_rgba(15,23,42,.35)] p-4 sm:p-5 animate-fadeUp" style="animation-delay:.25s">
+      <h2 class="font-extrabold text-slate-900">Metode Pembayaran</h2>
+      <p class="text-xs text-slate-400 mt-0.5">Distribusi jumlah transaksi</p>
+
+      <div class="relative h-[190px] mt-3">
+        <canvas id="methodChart"></canvas>
+      </div>
+
+      <div id="methodLegend" class="mt-4 space-y-2.5"></div>
+
+      <div class="mt-4 pt-3.5 border-t border-dashed border-slate-200 flex items-center justify-between">
+        <span class="text-xs font-semibold text-slate-500">Metode dominan</span>
+        <span id="dominantMethod" class="text-xs font-extrabold text-slate-800">—</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= TABEL TRANSAKSI ================= -->
+  <section class="bg-white rounded-2xl border border-slate-100 shadow-[0_1px_3px_rgba(15,23,42,.07),0_10px_28px_-20px_rgba(15,23,42,.35)] overflow-hidden animate-fadeUp" style="animation-delay:.3s">
+
+    <div class="p-4 sm:p-5 border-b border-slate-100 flex flex-col md:flex-row md:items-center gap-3.5 justify-between">
+      <div>
+        <h2 class="font-extrabold text-slate-900">Riwayat Transaksi</h2>
+        <p class="text-xs text-slate-400 mt-0.5">Klik <span class="font-semibold text-slate-500">Detail</span> untuk melihat rincian struk</p>
+      </div>
+
+      <div class="flex flex-col sm:flex-row gap-2.5">
+        <div class="relative">
+          <svg class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.2-3.2"/></svg>
+          <input id="invoiceSearch" type="text" placeholder="Cari no. invoice…" autocomplete="off"
+            class="w-full sm:w-56 pl-10 pr-9 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-400 focus:bg-white transition" />
+          <button id="clearInvoice" class="hidden absolute right-3 top-1/2 -translate-y-1/2 h-5.5 w-5.5 h-6 w-6 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-600 grid place-items-center text-xs font-bold">×</button>
+        </div>
+
+        <div class="relative">
+          <select id="methodFilter"
+            class="appearance-none w-full sm:w-48 pl-3.5 pr-9 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-sm font-semibold text-slate-600 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-400 transition cursor-pointer">
+            <option value="all">Semua Metode</option>
+            <option value="tunai">Tunai</option>
+            <option value="qris">QRIS</option>
+            <option value="debit">Debit / Transfer</option>
+          </select>
+          <svg class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>
+        </div>
+      </div>
+    </div>
+
+    <div class="overflow-x-auto nice-scroll">
+      <table class="w-full text-sm min-w-[860px]">
+        <thead>
+          <tr class="bg-slate-50 text-[11px] uppercase tracking-wider text-slate-400">
+            <th class="text-left font-bold px-5 py-3.5">No. Invoice</th>
+            <th class="text-left font-bold px-4 py-3.5">Waktu</th>
+            <th class="text-left font-bold px-4 py-3.5">Kasir</th>
+            <th class="text-left font-bold px-4 py-3.5">Metode Bayar</th>
+            <th class="text-right font-bold px-4 py-3.5">Total Item</th>
+            <th class="text-right font-bold px-4 py-3.5">Total Bayar</th>
+            <th class="text-center font-bold px-5 py-3.5">Aksi</th>
+          </tr>
+        </thead>
+        <tbody id="tableBody" class="divide-y divide-slate-100"></tbody>
+      </table>
+    </div>
+
+    <div id="tableEmpty" class="hidden px-5 py-12 text-center">
+      <div class="text-4xl mb-2">🧾</div>
+      <p class="font-bold text-slate-600">Tidak ada transaksi</p>
+      <p class="text-sm text-slate-400 mt-1">Coba ubah periode, kata kunci, atau filter metode pembayaran.</p>
+      <button onclick="resetTableFilter()" class="mt-4 px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-bold transition">Reset Filter</button>
+    </div>
+
+    <div class="px-4 sm:px-5 py-3.5 border-t border-slate-100 bg-slate-50/60 flex flex-wrap items-center justify-between gap-3">
+      <p id="tableInfo" class="text-xs font-medium text-slate-500">Menampilkan 0 dari 0 transaksi</p>
+      <div class="flex items-center gap-1.5">
+        <button id="prevPage" class="px-3 py-2 rounded-lg bg-white border border-slate-200 text-sm font-bold text-slate-600 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition">‹ Sebelumnya</button>
+        <span id="pageInfo" class="px-3 py-2 text-xs font-bold text-slate-500 tabular-nums">1 / 1</span>
+        <button id="nextPage" class="px-3 py-2 rounded-lg bg-white border border-slate-200 text-sm font-bold text-slate-600 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed transition">Berikutnya ›</button>
+      </div>
+    </div>
+  </section>
+
+  <p class="text-center text-[11px] text-slate-400 pb-4">
+    Prototipe Halaman Laporan Penjualan · KasirKu POS · Seluruh data bersifat dummy untuk keperluan demo
+  </p>
+</main>
+
+<!-- ================= MODAL DETAIL STRUK ================= -->
+<div id="detailModal" class="fixed inset-0 z-50 hidden">
+  <div class="absolute inset-0 bg-slate-900/60 modal-backdrop" data-close></div>
+  <div class="relative h-full w-full overflow-y-auto nice-scroll p-4 sm:p-6 flex items-start sm:items-center justify-center">
+    <div class="relative w-full max-w-[400px] animate-fadeUp">
+
+      <div class="no-print flex justify-between gap-2 mb-3">
+        <button onclick="window.print()" class="flex-1 py-2.5 rounded-xl bg-white/95 hover:bg-white border border-slate-200 text-slate-700 text-sm font-bold shadow-sm transition flex items-center justify-center gap-1.5">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v8H6z"/></svg>
+          Cetak
+        </button>
+        <button data-close class="flex-1 py-2.5 rounded-xl bg-white/95 hover:bg-white border border-slate-200 text-slate-700 text-sm font-bold shadow-sm transition">Tutup</button>
+      </div>
+
+      <div id="detailPaper" class="bg-white rounded-2xl border border-slate-100 shadow-[0_24px_60px_-24px_rgba(15,23,42,.5)] overflow-hidden">
+        <div class="bg-gradient-to-br from-emerald-500 to-emerald-600 px-5 py-4 text-white">
+          <p class="text-[11px] font-bold uppercase tracking-widest text-emerald-100/90">Detail Struk</p>
+          <p id="dmInvoice" class="text-lg font-extrabold mt-0.5">—</p>
+          <p id="dmTime" class="text-[12px] text-emerald-50/90 mt-0.5">—</p>
+        </div>
+
+        <div class="px-5 py-3.5 bg-slate-50 border-b border-slate-100 grid grid-cols-2 gap-3">
+          <div>
+            <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Kasir</p>
+            <p id="dmCashier" class="text-sm font-bold text-slate-700 mt-0.5">—</p>
+          </div>
+          <div>
+            <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Metode Bayar</p>
+            <p id="dmMethod" class="text-sm font-bold text-slate-700 mt-0.5">—</p>
+          </div>
+        </div>
+
+        <div class="px-5 py-4">
+          <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2.5">Rincian Item</p>
+          <div id="dmItems" class="space-y-2.5"></div>
+        </div>
+
+        <div class="px-5 py-4 bg-slate-50 border-t border-dashed border-slate-200 space-y-1.5">
+          <div class="flex justify-between text-sm text-slate-500">
+            <span class="font-medium">Total Item</span><span id="dmTotalItems" class="font-bold text-slate-700 tabular-nums">0</span>
+          </div>
+          <div class="flex justify-between text-sm text-slate-500">
+            <span class="font-medium">Subtotal</span><span id="dmSubtotal" class="font-bold text-slate-700 tabular-nums">Rp 0</span>
+          </div>
+          <div class="flex justify-between items-end pt-2 border-t border-slate-200">
+            <span class="font-extrabold text-slate-800">Total Bayar</span>
+            <span id="dmTotal" class="font-extrabold text-xl text-emerald-600 tabular-nums">Rp 0</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="no-print mt-4">
+        <button data-close class="w-full py-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold shadow-lg active:scale-[.98] transition">
+          Tutup Detail
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div id="toast" class="fixed left-1/2 -translate-x-1/2 bottom-6 z-[60] hidden">
+  <div class="px-4 py-3 rounded-xl bg-slate-900 text-white text-sm font-semibold shadow-2xl flex items-center gap-2.5 animate-toastIn">
+    <span id="toastIcon" class="text-base">✅</span>
+    <span id="toastMsg">Selesai</span>
+  </div>
+</div>
+
+<script>
+/* =========================================================
+   1. DATA DUMMY
+   ========================================================= */
+const PRODUCTS = [
+  { id: 1,  name: 'Kopi Susu Gula Aren', price: 25000, cost: 9000  },
+  { id: 2,  name: 'Americano',            price: 20000, cost: 6000  },
+  { id: 3,  name: 'Cappuccino',           price: 28000, cost: 9500  },
+  { id: 4,  name: 'Es Kopi Kelapa',       price: 27000, cost: 10000 },
+  { id: 5,  name: 'Matcha Latte',         price: 27000, cost: 11000 },
+  { id: 6,  name: 'Cokelat Panas',        price: 24000, cost: 8500  },
+  { id: 7,  name: 'Teh Tarik Manis',      price: 18000, cost: 5500  },
+  { id: 8,  name: 'Nasi Goreng Kampung',  price: 35000, cost: 14000 },
+  { id: 9,  name: 'Mie Goreng Jawa',      price: 30000, cost: 12000 },
+  { id: 10, name: 'Croissant Butter',     price: 22000, cost: 9000  },
+  { id: 11, name: 'Kentang Goreng',       price: 20000, cost: 7000  },
+  { id: 12, name: 'Pisang Goreng Keju',   price: 19000, cost: 7000  }
+];
+
+const CASHIERS = ['Ari', 'Dewi', 'Rizky'];
+const METHODS  = ['tunai', 'qris', 'debit'];
+
+/* Bobot popularitas produk — supaya ada "menu andalan" yang jelas terlaris
+   walau hanya dilihat pada jendela pendek (mis. 7 hari) */
+const POPULARITY = { 1: 24, 2: 6, 3: 11, 4: 9, 5: 5, 6: 6, 7: 10, 8: 9, 9: 7, 10: 4, 11: 8, 12: 6 };
+const METHOD_META = {
+  tunai: { label: 'Tunai',           short: 'TUNAI',  color: '#10B981', bg: 'bg-emerald-50',  text: 'text-emerald-700',  ring: 'bg-emerald-500' },
+  qris:  { label: 'QRIS',            short: 'QRIS',   color: '#3B82F6', bg: 'bg-blue-50',     text: 'text-blue-700',     ring: 'bg-blue-500'    },
+  debit: { label: 'Debit / Transfer', short: 'TRANSFER', color: '#F59E0B', bg: 'bg-amber-50',  text: 'text-amber-700',    ring: 'bg-amber-500'   }
+};
+
+const DAY = 86400000;
+const HISTORY_DAYS = 90; // 90 hari data dummy
+
+/* PRNG deterministik agar data sama setiap kali file dibuka */
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+const rnd = mulberry32(20261209);
+const randInt = (min, max) => Math.floor(rnd() * (max - min + 1)) + min;
+const pick = arr => arr[Math.floor(rnd() * arr.length)];
+
+/** Pilih produk dengan bobot popularitas, kecuali yang sudah dipakai */
+function pickPopular(exclude) {
+  const pool = PRODUCTS.filter(p => !exclude.has(p.id));
+  if (pool.length === 0) return null;
+  const total = pool.reduce((s, p) => s + (POPULARITY[p.id] || 1), 0);
+  let r = rnd() * total;
+  for (const p of pool) {
+    r -= (POPULARITY[p.id] || 1);
+    if (r <= 0) return p;
+  }
+  return pool[pool.length - 1];
+}
+
+function startOfDay(d) { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; }
+
+/** Membangun 90 hari transaksi dummy */
+function generateTransactions() {
+  const now = new Date();
+  const list = [];
+  let globalSeq = 0;
+
+  for (let back = HISTORY_DAYS - 1; back >= 0; back--) {
+    const dayStart = startOfDay(new Date(now.getTime() - back * DAY));
+    const dow = dayStart.getDay();
+    const isWeekend = dow === 0 || dow === 6;
+
+    // pertumbuhan perlahan ke arah hari ini + variasi akhir pekan
+    const growth = 1 + ((HISTORY_DAYS - 1 - back) / HISTORY_DAYS) * 0.35;
+    const base = (isWeekend ? 17 : 13) * growth;
+    const count = Math.max(4, Math.round(base + (rnd() - 0.5) * 7));
+
+    const ymd = dayStart.getFullYear() + String(dayStart.getMonth() + 1).padStart(2, '0') + String(dayStart.getDate()).padStart(2, '0');
+    let seq = 0;
+
+    for (let i = 0; i < count; i++) {
+      // jam operasional 08.00 – 21.00
+      const hour = randInt(8, 21);
+      const minute = randInt(0, 59);
+      const second = randInt(0, 59);
+      let ts = new Date(dayStart);
+      ts.setHours(hour, minute, second);
+
+      // jangan lewat waktu sekarang
+      if (ts.getTime() > now.getTime()) {
+        ts = new Date(now.getTime() - randInt(60000, 5 * 3600000));
+      }
+
+      // 1–4 produk berbeda (dengan bobot popularitas), qty 1–3
+      const itemCount = randInt(1, 4);
+      const chosen = [];
+      const used = new Set();
+      for (let k = 0; k < itemCount; k++) {
+        const p = pickPopular(used);
+        if (!p) break;
+        used.add(p.id);
+        chosen.push({ id: p.id, qty: randInt(1, 3) });
+      }
+
+      const items = chosen.map(c => {
+        const p = PRODUCTS.find(x => x.id === c.id);
+        return { id: p.id, name: p.name, qty: c.qty, price: p.price, cost: p.cost };
+      });
+
+      const total = items.reduce((s, it) => s + it.price * it.qty, 0);
+
+      seq++;
+      globalSeq++;
+
+      list.push({
+        id: 'INV-' + ymd + '-' + String(seq).padStart(3, '0'),
+        ts,
+        cashier: pick(CASHIERS),
+        method: rnd() < 0.30 ? 'tunai' : (rnd() < 0.64 ? 'qris' : 'debit'),
+        items,
+        total
+      });
+    }
+  }
+
+  list.sort((a, b) => b.ts - a.ts);
+  return list;
+}
+
+const TRANSACTIONS = generateTransactions();
+
+/* =========================================================
+   2. STATE
+   ========================================================= */
+const state = {
+  period: '7d',
+  search: '',
+  method: 'all',
+  page: 1,
+  pageSize: 10,
+  chartType: 'line'
+};
+
+/* =========================================================
+   3. FORMATTER
+   ========================================================= */
+const rupiah = n => 'Rp ' + Math.round(n).toLocaleString('id-ID');
+
+function rupiahShort(n) {
+  n = Math.round(n);
+  if (Math.abs(n) >= 1e9) return 'Rp ' + (n / 1e9).toLocaleString('id-ID', { maximumFractionDigits: 1 }) + ' M';
+  if (Math.abs(n) >= 1e6) return 'Rp ' + (n / 1e6).toLocaleString('id-ID', { maximumFractionDigits: 1 }) + ' jt';
+  if (Math.abs(n) >= 1e3) return 'Rp ' + Math.round(n / 1e3).toLocaleString('id-ID') + ' rb';
+  return 'Rp ' + n;
+}
+
+const formatNum = n => Math.round(n).toLocaleString('id-ID');
+
+const fmtDateShort = d => d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+const fmtDateTiny  = d => d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short' });
+const fmtDateTime   = d => d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) + ' · ' +
+                           d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+const fmtTableTime  = d => d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }) + '<br>' +
+                           '<span class="text-slate-400">' + d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ' WIB</span>';
+
+function pct(cur, prev) {
+  if (!prev) return null;
+  return ((cur - prev) / prev) * 100;
+}
+function pctLabel(v) {
+  if (v === null || !isFinite(v)) return '—';
+  const sign = v >= 0 ? '+' : '';
+  return sign + v.toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%';
+}
+
+/* =========================================================
+   4. PERIODE
+   ========================================================= */
+function getRange(period) {
+  const now = new Date();
+  let start;
+  if (period === 'today')      start = startOfDay(now);
+  else if (period === '7d')    start = startOfDay(new Date(now.getTime() - 6 * DAY));
+  else                          start = new Date(now.getFullYear(), now.getMonth(), 1);
+  return { start, end: now };
+}
+
+function getPrevRange(period) {
+  const { start, end } = getRange(period);
+  const len = end.getTime() - start.getTime();
+  const pEnd = new Date(start.getTime());
+  const pStart = new Date(pEnd.getTime() - len);
+  return { start: pStart, end: pEnd };
+}
+
+const inRange = (t, r) => t.ts >= r.start && t.ts <= r.end;
+
+function periodTx(period = state.period) {
+  const r = getRange(period);
+  return TRANSACTIONS.filter(t => inRange(t, r));
+}
+
+/** Baris tabel = periode + search invoice + filter metode */
+function getFilteredRows() {
+  const q = state.search.trim().toLowerCase();
+  return periodTx().filter(t =>
+    (state.method === 'all' || t.method === state.method) &&
+    (!q || t.id.toLowerCase().includes(q))
+  );
+}
+
+/* =========================================================
+   5. AGREGASI STATISTIK
+   ========================================================= */
+function aggregate(list) {
+  const res = {
+    count: list.length,
+    revenue: 0,
+    cost: 0,
+    itemCount: 0,
+    byMethod: { tunai: 0, qris: 0, debit: 0 },
+    byProduct: {}
+  };
+
+  list.forEach(t => {
+    res.revenue += t.total;
+    res.byMethod[t.method]++;
+    t.items.forEach(it => {
+      res.cost += it.cost * it.qty;
+      res.itemCount += it.qty;
+      res.byProduct[it.id] = (res.byProduct[it.id] || 0) + it.qty;
+    });
+  });
+
+  res.profit = res.revenue - res.cost;
+  res.margin = res.revenue ? (res.profit / res.revenue) * 100 : 0;
+  res.aov = res.count ? res.revenue / res.count : 0;
+
+  let topId = null, topQty = 0;
+  Object.entries(res.byProduct).forEach(([id, qty]) => {
+    if (qty > topQty) { topQty = qty; topId = Number(id); }
+  });
+  res.topProduct = topId ? PRODUCTS.find(p => p.id === topId) : null;
+  res.topQty = topQty;
+  res.topShare = res.itemCount ? (topQty / res.itemCount) * 100 : 0;
+
+  return res;
+}
+
+/** Omzet per bucket: 'hour' untuk hari ini, 'day' untuk rentang lebih panjang */
+function buildSeries(period) {
+  const list = periodTx(period);
+  const { start, end } = getRange(period);
+
+  if (period === 'today') {
+    const startHour = 8;
+    const endHour = Math.min(21, Math.max(end.getHours(), startHour));
+    const labels = [], data = [], counts = [];
+    for (let h = startHour; h <= endHour; h++) {
+      labels.push(String(h).padStart(2, '0') + '.00');
+      const inHour = list.filter(t => t.ts.getHours() === h);
+      data.push(inHour.reduce((s, t) => s + t.total, 0));
+      counts.push(inHour.length);
+    }
+    return { labels, data, counts, granularity: 'hour' };
+  }
+
+  // per hari kalender
+  const labels = [], data = [], counts = [], dates = [];
+  const cursor = startOfDay(start);
+  const lastDay = startOfDay(end);
+  while (cursor <= lastDay) {
+    const d = new Date(cursor);
+    const dayTx = list.filter(t => startOfDay(t.ts).getTime() === d.getTime());
+    labels.push(fmtDateTiny(d));
+    dates.push(d);
+    data.push(dayTx.reduce((s, t) => s + t.total, 0));
+    counts.push(dayTx.length);
+    cursor.setDate(cursor.getDate() + 1);
+  }
+  return { labels, data, counts, dates, granularity: 'day' };
+}
+
+/** Jam tersibuk pada periode berjalan */
+function peakHour() {
+  const list = periodTx();
+  const buckets = {};
+  list.forEach(t => {
+    const h = t.ts.getHours();
+    buckets[h] = (buckets[h] || 0) + 1;
+  });
+  let best = null, bestN = 0;
+  Object.entries(buckets).forEach(([h, n]) => { if (n > bestN) { bestN = n; best = Number(h); } });
+  return best === null ? null : String(best).padStart(2, '0') + '.00–' + String(best + 1).padStart(2, '0') + '.00';
+}
+
+/* =========================================================
+   6. RENDER — KPI
+   ========================================================= */
+function renderKpis() {
+  const cur = aggregate(periodTx());
+  const prev = aggregate(TRANSACTIONS.filter(t => inRange(t, getPrevRange(state.period))));
+
+  // Omzet
+  document.getElementById('kpiRevenue').textContent = rupiah(cur.revenue);
+  setDelta('revDelta', pct(cur.revenue, prev.revenue), ' vs periode lalu');
+
+  // Transaksi
+  document.getElementById('kpiTx').textContent = formatNum(cur.count);
+  document.getElementById('kpiAov').textContent = rupiah(cur.aov);
+  setDelta('txDelta', pct(cur.count, prev.count), ' vs periode lalu');
+
+  // Profit
+  document.getElementById('kpiProfit').textContent = rupiah(cur.profit);
+  document.getElementById('kpiMargin').textContent = 'Margin ' + cur.margin.toLocaleString('id-ID', { maximumFractionDigits: 1 }) + '%';
+
+  // Produk terlaris
+  document.getElementById('kpiTopName').textContent = cur.topProduct ? cur.topProduct.name : '—';
+  document.getElementById('kpiTopQty').textContent = formatNum(cur.topQty);
+  document.getElementById('kpiTopShare').textContent = cur.topShare.toLocaleString('id-ID', { maximumFractionDigits: 1 }) + '%';
+
+  // Chips
+  document.getElementById('txCountChip').textContent = formatNum(cur.count);
+}
+
+function setDelta(elId, value, suffix) {
+  const el = document.getElementById(elId);
+  if (value === null || !isFinite(value)) {
+    el.textContent = '— periode lalu';
+    el.className = 'text-[11px] font-bold px-2 py-1 rounded-lg bg-slate-100 text-slate-500';
+    return;
+  }
+  const up = value >= 0;
+  el.textContent = pctLabel(value) + suffix;
+  el.className = 'text-[11px] font-bold px-2 py-1 rounded-lg ' +
+    (up ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-600');
+}
+
+/* =========================================================
+   7. RENDER — GRAFIK
+   ========================================================= */
+Chart.defaults.font.family = "Inter, ui-sans-serif, system-ui, sans-serif";
+Chart.defaults.color = '#64748B';
+
+let trendChart = null;
+let methodChart = null;
+
+function renderTrend() {
+  const s = buildSeries(state.period);
+  const ctx = document.getElementById('trendChart').getContext('2d');
+
+  const isBar = state.chartType === 'bar';
+  const gradient = ctx.createLinearGradient(0, 0, 0, 300);
+  gradient.addColorStop(0, 'rgba(16,185,129,.38)');
+  gradient.addColorStop(1, 'rgba(16,185,129,0)');
+
+  if (trendChart) trendChart.destroy();
+
+  trendChart = new Chart(ctx, {
+    type: isBar ? 'bar' : 'line',
+    data: {
+      labels: s.labels,
+      datasets: [{
+        label: 'Omzet',
+        data: s.data,
+        borderColor: '#10B981',
+        backgroundColor: isBar ? 'rgba(16,185,129,.85)' : gradient,
+        borderWidth: isBar ? 0 : 2.5,
+        fill: !isBar,
+        tension: 0.38,
+        pointRadius: isBar ? 0 : (s.data.length > 31 ? 0 : 3),
+        pointHoverRadius: 6,
+        pointBackgroundColor: '#FFFFFF',
+        pointBorderColor: '#10B981',
+        pointBorderWidth: 2,
+        borderRadius: isBar ? 6 : 0,
+        borderSkipped: false,
+        maxBarThickness: 34
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { intersect: false, mode: 'index' },
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#0F172A',
+          titleColor: '#E2E8F0',
+          bodyColor: '#FFFFFF',
+          padding: 11,
+          cornerRadius: 10,
+          displayColors: false,
+          titleFont: { size: 11, weight: '600' },
+          bodyFont: { size: 14, weight: '700' },
+          callbacks: {
+            title: items => s.granularity === 'hour'
+              ? 'Jam ' + items[0].label
+              : items[0].label,
+            label: item => rupiah(item.parsed.y),
+            afterLabel: item => formatNum(s.counts[item.dataIndex]) + ' transaksi'
+          }
+        }
+      },
+      scales: {
+        x: {
+          grid: { display: false },
+          border: { display: false },
+          ticks: { font: { size: 11, weight: '600' }, maxRotation: 0, autoSkip: true, maxTicksLimit: 12 }
+        },
+        y: {
+          beginAtZero: true,
+          grid: { color: '#F1F5F9' },
+          border: { display: false },
+          ticks: { font: { size: 11, weight: '600' }, callback: v => rupiahShort(v), maxTicksLimit: 6 }
+        }
+      }
+    }
+  });
+
+  // Subjudul + statistik pendukung
+  document.getElementById('trendSubtitle').textContent =
+    s.granularity === 'hour' ? 'Omzet per jam (08.00 – 21.00)' : 'Omzet per hari';
+
+  const activeDays = new Set(periodTx().map(t => startOfDay(t.ts).getTime())).size || 1;
+  document.getElementById('statAvgDay').textContent = rupiah(cur0(s) / activeDays);
+
+  if (s.granularity === 'day') {
+    let bi = 0;
+    s.data.forEach((v, i) => { if (v > s.data[bi]) bi = i; });
+    document.getElementById('statBestDay').textContent =
+      s.data[bi] > 0 ? s.labels[bi] + ' · ' + rupiahShort(s.data[bi]) : '—';
+  } else {
+    document.getElementById('statBestDay').textContent = 'Hari berjalan';
+  }
+  document.getElementById('statPeakHour').textContent = peakHour() || '—';
+}
+function cur0(s) { return s.data.reduce((a, b) => a + b, 0); }
+
+function renderMethodChart() {
+  const agg = aggregate(periodTx());
+  const ctx = document.getElementById('methodChart').getContext('2d');
+  const labels = METHODS.map(m => METHOD_META[m].label);
+  const values = METHODS.map(m => agg.byMethod[m]);
+  const total = values.reduce((a, b) => a + b, 0);
+  const colors = METHODS.map(m => METHOD_META[m].color);
+
+  if (methodChart) methodChart.destroy();
+
+  methodChart = new Chart(ctx, {
+    type: 'doughnut',
+    data: {
+      labels,
+      datasets: [{
+        data: values,
+        backgroundColor: colors,
+        borderColor: '#FFFFFF',
+        borderWidth: 3,
+        hoverOffset: 8
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      cutout: '70%',
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#0F172A',
+          padding: 11,
+          cornerRadius: 10,
+          displayColors: true,
+          callbacks: {
+            label: item => {
+              const p = total ? (item.parsed / total) * 100 : 0;
+              return ' ' + formatNum(item.parsed) + ' transaksi (' + p.toLocaleString('id-ID', { maximumFractionDigits: 1 }) + '%)';
+            }
+          }
+        }
+      }
+    },
+    plugins: [{
+      id: 'centerText',
+      afterDraw(chart) {
+        const { ctx, chartArea } = chart;
+        if (!chartArea) return;
+        const x = (chartArea.left + chartArea.right) / 2;
+        const y = (chartArea.top + chartArea.bottom) / 2;
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#0F172A';
+        ctx.font = '800 24px Inter, sans-serif';
+        ctx.fillText(formatNum(total), x, y + 2);
+        ctx.fillStyle = '#94A3B8';
+        ctx.font = '600 11px Inter, sans-serif';
+        ctx.fillText('TRANSAKSI', x, y + 21);
+        ctx.restore();
+      }
+    }]
+  });
+
+  // Legend kustom
+  document.getElementById('methodLegend').innerHTML = METHODS.map((m, i) => {
+    const meta = METHOD_META[m];
+    const n = values[i];
+    const p = total ? (n / total) * 100 : 0;
+    return `
+      <div class="flex items-center gap-2.5">
+        <span class="h-2.5 w-2.5 rounded-full shrink-0" style="background:${meta.color}"></span>
+        <span class="text-sm font-semibold text-slate-600 flex-1 truncate">${meta.label}</span>
+        <span class="text-sm font-extrabold text-slate-800 tabular-nums">${formatNum(n)}</span>
+        <span class="text-xs font-bold text-slate-400 tabular-nums w-12 text-right">${p.toLocaleString('id-ID', { maximumFractionDigits: 1 })}%</span>
+      </div>`;
+  }).join('');
+
+  let domIdx = 0;
+  values.forEach((v, i) => { if (v > values[domIdx]) domIdx = i; });
+  document.getElementById('dominantMethod').textContent =
+    total ? labels[domIdx] + ' · ' + values[domIdx].toLocaleString('id-ID') + ' struk' : '—';
+}
+
+/* =========================================================
+   8. RENDER — TABEL
+   ========================================================= */
+function methodBadge(method) {
+  const m = METHOD_META[method];
+  return `<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-bold ${m.bg} ${m.text}">
+            <span class="h-1.5 w-1.5 rounded-full ${m.ring}"></span>${m.label}
+          </span>`;
+}
+
+function renderTable() {
+  const rows = getFilteredRows();
+  const totalPages = Math.max(1, Math.ceil(rows.length / state.pageSize));
+  if (state.page > totalPages) state.page = totalPages;
+  const from = (state.page - 1) * state.pageSize;
+  const pageRows = rows.slice(from, from + state.pageSize);
+
+  const tbody = document.getElementById('tableBody');
+  const empty = document.getElementById('tableEmpty');
+
+  if (rows.length === 0) {
+    tbody.innerHTML = '';
+    empty.classList.remove('hidden');
+  } else {
+    empty.classList.add('hidden');
+    tbody.innerHTML = pageRows.map(t => {
+      const qty = t.items.reduce((s, i) => s + i.qty, 0);
+      return `
+        <tr class="table-row">
+          <td class="px-5 py-3.5 font-mono text-[12.5px] font-bold text-slate-700 whitespace-nowrap">${t.id}</td>
+          <td class="px-4 py-3.5 text-[12.5px] text-slate-600 whitespace-nowrap">${fmtTableTime(t.ts)}</td>
+          <td class="px-4 py-3.5 whitespace-nowrap">
+            <span class="inline-flex items-center gap-2">
+              <span class="h-6 w-6 rounded-full bg-gradient-to-br from-slate-600 to-slate-800 text-white grid place-items-center text-[10px] font-bold">${t.cashier.charAt(0)}</span>
+              <span class="text-sm font-semibold text-slate-700">${t.cashier}</span>
+            </span>
+          </td>
+          <td class="px-4 py-3.5">${methodBadge(t.method)}</td>
+          <td class="px-4 py-3.5 text-right font-bold text-slate-600 tabular-nums">${qty}</td>
+          <td class="px-4 py-3.5 text-right font-extrabold text-slate-900 tabular-nums whitespace-nowrap">${rupiah(t.total)}</td>
+          <td class="px-5 py-3.5 text-center">
+            <button data-inv="${t.id}"
+              class="px-3.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-100 hover:bg-emerald-500 hover:text-white hover:border-emerald-500 text-[12px] font-bold transition active:scale-95">
+              Detail
+            </button>
+          </td>
+        </tr>`;
+    }).join('');
+  }
+
+  // Info & paginasi
+  const shownFrom = rows.length ? from + 1 : 0;
+  const shownTo = Math.min(from + state.pageSize, rows.length);
+  document.getElementById('tableInfo').innerHTML =
+    `Menampilkan <span class="font-bold text-slate-700">${shownFrom}–${shownTo}</span> dari <span class="font-bold text-slate-700">${formatNum(rows.length)}</span> transaksi`;
+  document.getElementById('pageInfo').textContent = state.page + ' / ' + totalPages;
+  document.getElementById('prevPage').disabled = state.page <= 1;
+  document.getElementById('nextPage').disabled = state.page >= totalPages;
+}
+
+/* =========================================================
+   9. RENDER — LABEL PERIODE
+   ========================================================= */
+function renderRangeLabel() {
+  const { start, end } = getRange(state.period);
+  let text;
+  if (state.period === 'month') {
+    text = start.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) + ' – ' + fmtDateShort(end);
+  } else if (state.period === 'today') {
+    text = 'Hari ini · ' + fmtDateShort(start);
+  } else {
+    text = fmtDateShort(start) + ' – ' + fmtDateShort(end);
+  }
+  document.getElementById('rangeText').textContent = text;
+  document.getElementById('rangeLabel').textContent = text;
+
+  document.querySelectorAll('.period-btn').forEach(b => {
+    const on = b.dataset.period === state.period;
+    b.className = 'period-btn whitespace-nowrap px-4 py-2.5 rounded-lg text-sm font-bold ' +
+      (on ? 'bg-white text-emerald-600 shadow-sm' : 'text-slate-500 hover:text-slate-700');
+    b.setAttribute('aria-pressed', String(on));
+  });
+
+  document.querySelectorAll('.ctype-btn').forEach(b => {
+    const on = b.dataset.ctype === state.chartType;
+    b.className = 'ctype-btn px-3 py-1.5 rounded-md text-[11px] font-bold transition ' +
+      (on ? 'bg-white text-emerald-600 shadow-sm' : 'text-slate-500 hover:text-slate-700');
+  });
+}
+
+function renderAll() {
+  renderRangeLabel();
+  renderKpis();
+  renderTrend();
+  renderMethodChart();
+  renderTable();
+}
+
+/* =========================================================
+   10. MODAL DETAIL STRUK
+   ========================================================= */
+function openDetail(invoice) {
+  const t = TRANSACTIONS.find(x => x.id === invoice);
+  if (!t) return;
+
+  document.getElementById('dmInvoice').textContent = t.id;
+  document.getElementById('dmTime').textContent = fmtDateTime(t.ts);
+  document.getElementById('dmCashier').textContent = t.cashier;
+  document.getElementById('dmMethod').innerHTML = methodBadge(t.method);
+
+  document.getElementById('dmItems').innerHTML = t.items.map(it => `
+    <div class="flex items-start gap-3">
+      <span class="mt-0.5 shrink-0 h-6 min-w-[24px] px-1.5 rounded-md bg-slate-100 text-slate-600 text-[11px] font-extrabold grid place-items-center tabular-nums">${it.qty}×</span>
+      <div class="flex-1 min-w-0">
+        <p class="text-sm font-bold text-slate-700 truncate">${it.name}</p>
+        <p class="text-[11.5px] text-slate-400 tabular-nums">${rupiah(it.price)} / item</p>
+      </div>
+      <span class="text-sm font-bold text-slate-800 tabular-nums whitespace-nowrap">${rupiah(it.price * it.qty)}</span>
+    </div>`).join('');
+
+  const totalQty = t.items.reduce((s, i) => s + i.qty, 0);
+  document.getElementById('dmTotalItems').textContent = totalQty + ' item (' + t.items.length + ' produk)';
+  document.getElementById('dmSubtotal').textContent = rupiah(t.total);
+  document.getElementById('dmTotal').textContent = rupiah(t.total);
+
+  document.getElementById('detailModal').classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+}
+
+function closeDetail() {
+  document.getElementById('detailModal').classList.add('hidden');
+  document.body.style.overflow = '';
+}
+
+/* =========================================================
+   11. EXPORT CSV
+   ========================================================= */
+function csvEscape(v) {
+  const s = String(v);
+  return /[";\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+
+function exportCSV() {
+  const rows = getFilteredRows();
+  if (rows.length === 0) { toast('Tidak ada data untuk diexport', '⚠️'); return; }
+
+  const header = ['No. Invoice', 'Waktu', 'Kasir', 'Metode Bayar', 'Total Item', 'Total Bayar', 'Rincian Item'];
+  const lines = [header.map(csvEscape).join(';')];
+
+  rows.forEach(t => {
+    const qty = t.items.reduce((s, i) => s + i.qty, 0);
+    const detail = t.items.map(i => i.name + ' x' + i.qty).join(' | ');
+    lines.push([
+      t.id,
+      t.ts.toLocaleString('id-ID'),
+      t.cashier,
+      METHOD_META[t.method].label,
+      qty,
+      t.total,
+      detail
+    ].map(csvEscape).join(';'));
+  });
+
+  const csv = '\uFEFF' + lines.join('\r\n'); // BOM agar Excel membaca UTF-8
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const { start, end } = getRange(state.period);
+  a.href = url;
+  a.download = 'laporan-penjualan_' + state.period + '_' +
+    end.getFullYear() + String(end.getMonth() + 1).padStart(2, '0') + String(end.getDate()).padStart(2, '0') + '.csv';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+
+  toast(formatNum(rows.length) + ' baris berhasil diexport', '📥');
+}
+
+/* =========================================================
+   12. TOAST
+   ========================================================= */
+function toast(msg, icon = '✅') {
+  const el = document.getElementById('toast');
+  document.getElementById('toastMsg').textContent = msg;
+  document.getElementById('toastIcon').textContent = icon;
+  el.classList.remove('hidden');
+  el.firstElementChild.classList.remove('animate-toastIn');
+  void el.offsetWidth;
+  el.firstElementChild.classList.add('animate-toastIn');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => el.classList.add('hidden'), 2400);
+}
+
+/* =========================================================
+   13. EVENTS
+   ========================================================= */
+function resetTableFilter() {
+  state.search = '';
+  state.method = 'all';
+  state.page = 1;
+  document.getElementById('invoiceSearch').value = '';
+  document.getElementById('methodFilter').value = 'all';
+  document.getElementById('clearInvoice').classList.add('hidden');
+  renderTable();
+}
+
+function bindEvents() {
+  // Periode
+  document.querySelectorAll('.period-btn').forEach(b => {
+    b.addEventListener('click', () => {
+      if (state.period === b.dataset.period) return;
+      state.period = b.dataset.period;
+      state.page = 1;
+      renderAll();
+    });
+  });
+
+  // Tipe grafik
+  document.querySelectorAll('.ctype-btn').forEach(b => {
+    b.addEventListener('click', () => {
+      if (state.chartType === b.dataset.ctype) return;
+      state.chartType = b.dataset.ctype;
+      renderRangeLabel();
+      renderTrend();
+    });
+  });
+
+  // Export
+  document.getElementById('exportBtn').addEventListener('click', exportCSV);
+
+  // Search invoice
+  const search = document.getElementById('invoiceSearch');
+  const clearBtn = document.getElementById('clearInvoice');
+  search.addEventListener('input', () => {
+    state.search = search.value;
+    state.page = 1;
+    clearBtn.classList.toggle('hidden', search.value.length === 0);
+    renderTable();
+  });
+  clearBtn.addEventListener('click', () => {
+    search.value = ''; state.search = ''; state.page = 1;
+    clearBtn.classList.add('hidden');
+    renderTable();
+    search.focus();
+  });
+
+  // Filter metode
+  document.getElementById('methodFilter').addEventListener('change', e => {
+    state.method = e.target.value;
+    state.page = 1;
+    renderTable();
+  });
+
+  // Paginasi
+  document.getElementById('prevPage').addEventListener('click', () => {
+    if (state.page > 1) { state.page--; renderTable(); }
+  });
+  document.getElementById('nextPage').addEventListener('click', () => {
+    state.page++;
+    renderTable();
+  });
+
+  // Detail (delegation)
+  document.getElementById('tableBody').addEventListener('click', e => {
+    const btn = e.target.closest('[data-inv]');
+    if (btn) openDetail(btn.dataset.inv);
+  });
+
+  // Modal
+  document.getElementById('detailModal').addEventListener('click', e => {
+    if (e.target.hasAttribute('data-close')) closeDetail();
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') closeDetail();
+  });
+}
+
+/* =========================================================
+   14. INIT
+   ========================================================= */
+document.addEventListener('DOMContentLoaded', () => {
+  renderAll();
+  bindEvents();
+});
+</script>
+</body>
+</html>
