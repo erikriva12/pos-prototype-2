@@ -1,0 +1,994 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>KasirKu POS — Prototipe Point of Sale</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        fontFamily: {
+          sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+          mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace']
+        },
+        keyframes: {
+          popIn: { '0%': { opacity: 0, transform: 'scale(.94) translateY(12px)' }, '100%': { opacity: 1, transform: 'scale(1) translateY(0)' } },
+          slideUp: { '0%': { opacity: 0, transform: 'translateY(14px)' }, '100%': { opacity: 1, transform: 'translateY(0)' } },
+          toastIn: { '0%': { opacity: 0, transform: 'translateY(20px) scale(.96)' }, '100%': { opacity: 1, transform: 'translateY(0) scale(1)' } }
+        },
+        animation: {
+          popIn: 'popIn .28s cubic-bezier(.16,1,.3,1)',
+          slideUp: 'slideUp .3s cubic-bezier(.16,1,.3,1)',
+          toastIn: 'toastIn .25s cubic-bezier(.16,1,.3,1)'
+        }
+      }
+    }
+  }
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  html { -webkit-tap-highlight-color: transparent; }
+  body { background-color: #F1F5F9; }
+
+  /* Scrollbar halus */
+  .nice-scroll::-webkit-scrollbar { width: 8px; height: 8px; }
+  .nice-scroll::-webkit-scrollbar-track { background: transparent; }
+  .nice-scroll::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 99px; border: 2px solid transparent; background-clip: content-box; }
+  .nice-scroll::-webkit-scrollbar-thumb:hover { background: #94A3B8; background-clip: content-box; }
+
+  /* Kartu produk: efek sentuh */
+  .product-card { transition: transform .16s cubic-bezier(.16,1,.3,1), box-shadow .16s ease, border-color .16s ease; }
+  .product-card:active { transform: scale(.965); }
+
+  /* Tepi kertas struk bergerigi (gaya thermal) */
+  .thermal-edge {
+    --zig: 9px;
+    -webkit-mask:
+      radial-gradient(var(--zig) at 50% 0, #0000 98%, #000) 0 0/ calc(2*var(--zig)) 100% repeat-x,
+      radial-gradient(var(--zig) at 50% 100%, #0000 98%, #000) 0 100%/ calc(2*var(--zig)) 100% repeat-x,
+      linear-gradient(#000 0 0) 0 var(--zig)/100% calc(100% - 2*var(--zig)) no-repeat;
+    mask:
+      radial-gradient(var(--zig) at 50% 0, #0000 98%, #000) 0 0/ calc(2*var(--zig)) 100% repeat-x,
+      radial-gradient(var(--zig) at 50% 100%, #0000 98%, #000) 0 100%/ calc(2*var(--zig)) 100% repeat-x,
+      linear-gradient(#000 0 0) 0 var(--zig)/100% calc(100% - 2*var(--zig)) no-repeat;
+  }
+
+  .receipt-dash { border-top: 1.5px dashed #94A3B8; }
+
+  /* Overlay modal */
+  .modal-backdrop { backdrop-filter: blur(4px); }
+
+  .qr-cell { width: 100%; height: 100%; }
+
+  @media print {
+    body * { visibility: hidden !important; }
+    #receiptPaper, #receiptPaper * { visibility: visible !important; }
+    #receiptPaper {
+      position: absolute !important;
+      left: 0 !important; top: 0 !important;
+      margin: 0 !important; box-shadow: none !important;
+      border-radius: 0 !important;
+    }
+    .no-print { display: none !important; }
+  }
+</style>
+</head>
+
+<body class="font-sans text-slate-800 antialiased selection:bg-emerald-200 selection:text-emerald-900">
+
+<!-- ================= HEADER ================= -->
+<header class="sticky top-0 z-30 bg-white/90 backdrop-blur border-b border-slate-200 shadow-[0_1px_3px_rgba(15,23,42,.06)]">
+  <div class="max-w-[1600px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+    <div class="flex items-center gap-3 min-w-0">
+      <div class="h-10 w-10 shrink-0 rounded-xl bg-gradient-to-br from-emerald-400 to-emerald-600 grid place-items-center shadow-md shadow-emerald-500/30">
+        <svg class="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.3 2.3A1 1 0 0 0 5.4 17H17"/><circle cx="9" cy="20" r="1"/><circle cx="17" cy="20" r="1"/>
+        </svg>
+      </div>
+      <div class="min-w-0">
+        <h1 class="font-extrabold text-[17px] leading-tight text-slate-900 truncate">KasirKu <span class="text-emerald-600">POS</span></h1>
+        <p class="text-[11px] text-slate-400 leading-tight truncate" id="clock">—</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2 sm:gap-3">
+      <div class="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-100 text-xs font-semibold">
+        <span class="h-2 w-2 rounded-full bg-emerald-500 animate-pulse"></span> Shift Aktif
+      </div>
+      <div class="flex items-center gap-2.5 pl-2 pr-3 py-1.5 rounded-full bg-slate-100 border border-slate-200">
+        <div class="h-7 w-7 rounded-full bg-gradient-to-br from-slate-700 to-slate-900 text-white grid place-items-center text-[11px] font-bold">AR</div>
+        <span class="hidden sm:block text-xs font-semibold text-slate-600">Ari · Kasir 1</span>
+      </div>
+    </div>
+  </div>
+</header>
+
+<!-- ================= MAIN ================= -->
+<main class="max-w-[1600px] mx-auto px-4 sm:px-6 py-5">
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+    <!-- ---------- KOLOM KIRI: KATALOG ---------- -->
+    <section class="lg:col-span-8 xl:col-span-8">
+
+      <!-- Search + Filter -->
+      <div class="bg-white rounded-2xl shadow-[0_1px_3px_rgba(15,23,42,.07),0_8px_24px_-16px_rgba(15,23,42,.2)] border border-slate-100 p-3.5 sm:p-4 mb-4">
+        <div class="flex flex-col sm:flex-row gap-3">
+          <div class="relative flex-1">
+            <svg class="w-4.5 h-4.5 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.2-3.2"/></svg>
+            <input id="searchInput" type="text" placeholder="Cari produk, kopi, snack…" autocomplete="off"
+              class="w-full pl-10 pr-9 py-3 rounded-xl bg-slate-50 border border-slate-200 text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-400 focus:bg-white transition" />
+            <button id="clearSearch" class="hidden absolute right-3 top-1/2 -translate-y-1/2 h-6 w-6 rounded-full bg-slate-200 hover:bg-slate-300 text-slate-600 grid place-items-center text-xs font-bold">×</button>
+          </div>
+          <div class="flex items-center gap-2 text-sm">
+            <div class="px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-500 font-medium whitespace-nowrap">
+              <span id="productCount">12</span> produk
+            </div>
+          </div>
+        </div>
+
+        <div id="categoryFilters" class="flex flex-wrap gap-2 mt-3.5">
+          <!-- tombol kategori dirender oleh JS -->
+        </div>
+      </div>
+
+      <!-- Grid Produk -->
+      <div id="productGrid" class="grid grid-cols-2 sm:grid-cols-3 2xl:grid-cols-4 gap-3 sm:gap-4">
+        <!-- kartu produk dirender oleh JS -->
+      </div>
+
+      <div id="emptyProducts" class="hidden bg-white rounded-2xl border border-dashed border-slate-300 p-10 text-center">
+        <div class="text-4xl mb-2">🔍</div>
+        <p class="font-semibold text-slate-600">Produk tidak ditemukan</p>
+        <p class="text-sm text-slate-400 mt-1">Coba kata kunci lain atau ubah kategori.</p>
+        <button onclick="resetFilter()" class="mt-4 px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-semibold transition">Reset Filter</button>
+      </div>
+    </section>
+
+    <!-- ---------- KOLOM KANAN: KERANJANG ---------- -->
+    <aside class="lg:col-span-4 xl:col-span-4 lg:sticky lg:top-[84px]">
+      <div class="bg-white rounded-2xl shadow-[0_1px_3px_rgba(15,23,42,.07),0_12px_32px_-20px_rgba(15,23,42,.35)] border border-slate-100 flex flex-col overflow-hidden">
+
+        <!-- Judul keranjang -->
+        <div class="px-4 py-3.5 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r from-white to-slate-50">
+          <div class="flex items-center gap-2">
+            <div class="h-8 w-8 rounded-lg bg-emerald-100 text-emerald-600 grid place-items-center">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.3 2.3A1 1 0 0 0 5.4 17H17"/><circle cx="9" cy="20" r="1"/><circle cx="17" cy="20" r="1"/></svg>
+            </div>
+            <h2 class="font-bold text-slate-900">Keranjang</h2>
+            <span id="cartBadge" class="ml-1 min-w-[22px] h-[22px] px-1.5 grid place-items-center rounded-full bg-emerald-500 text-white text-[11px] font-bold">0</span>
+          </div>
+          <button id="clearCartBtn" class="text-xs font-semibold text-slate-400 hover:text-rose-500 transition px-2 py-1 rounded-md hover:bg-rose-50">Kosongkan</button>
+        </div>
+
+        <!-- Daftar item -->
+        <div id="cartList" class="nice-scroll overflow-y-auto px-3 py-3 space-y-2.5 max-h-[38vh] lg:max-h-[34vh]">
+          <!-- item keranjang dirender oleh JS -->
+        </div>
+
+        <!-- Diskon + Pajak -->
+        <div class="px-4 py-3 border-t border-dashed border-slate-200 bg-slate-50/60 space-y-3">
+          <!-- Diskon -->
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <label class="text-xs font-bold text-slate-500 uppercase tracking-wide">Diskon</label>
+              <div class="flex bg-slate-200/70 rounded-lg p-0.5">
+                <button data-dmode="rp" class="dmode-btn px-2.5 py-1 rounded-md text-[11px] font-bold transition">Rp</button>
+                <button data-dmode="pct" class="dmode-btn px-2.5 py-1 rounded-md text-[11px] font-bold transition">%</button>
+              </div>
+            </div>
+            <div class="relative">
+              <span id="discountPrefix" class="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-semibold text-slate-400">Rp</span>
+              <input id="discountInput" type="number" min="0" step="1000" value="0"
+                class="w-full pl-12 pr-3 py-2.5 rounded-xl bg-white border border-slate-200 text-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-400 transition" />
+            </div>
+          </div>
+
+          <!-- Pajak -->
+          <label class="flex items-center justify-between gap-3 bg-white border border-slate-200 rounded-xl px-3 py-2.5 cursor-pointer select-none hover:border-slate-300 transition">
+            <div class="flex items-center gap-2.5">
+              <div class="h-7 w-7 rounded-lg bg-amber-100 text-amber-600 grid place-items-center text-xs font-black">%</div>
+              <div class="leading-tight">
+                <div class="text-sm font-bold text-slate-700">Pajak PPN 11%</div>
+                <div class="text-[11px] text-slate-400">Dihitung setelah diskon</div>
+              </div>
+            </div>
+            <div class="relative shrink-0">
+              <input id="ppnToggle" type="checkbox" class="peer sr-only" checked />
+              <div class="w-11 h-6 rounded-full bg-slate-300 peer-checked:bg-emerald-500 transition-colors"></div>
+              <div class="absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform peer-checked:translate-x-5"></div>
+            </div>
+          </label>
+        </div>
+
+        <!-- Ringkasan -->
+        <div class="px-4 py-3 space-y-1.5 text-sm bg-white">
+          <div class="flex justify-between text-slate-500"><span class="font-medium">Subtotal</span><span id="sumSubtotal" class="font-semibold text-slate-700">Rp 0</span></div>
+          <div class="flex justify-between text-slate-500"><span class="font-medium">Diskon</span><span id="sumDiscount" class="font-semibold text-emerald-600">- Rp 0</span></div>
+          <div class="flex justify-between text-slate-500"><span class="font-medium">Pajak PPN 11%</span><span id="sumTax" class="font-semibold text-slate-700">Rp 0</span></div>
+          <div class="receipt-dash my-2"></div>
+          <div class="flex justify-between items-end">
+            <span class="font-bold text-slate-800">Grand Total</span>
+            <span id="sumTotal" class="font-extrabold text-2xl text-emerald-600 tabular-nums">Rp 0</span>
+          </div>
+        </div>
+
+        <!-- Pembayaran -->
+        <div class="px-4 pt-3 pb-4 border-t border-slate-100 bg-slate-50/60 space-y-3">
+          <div class="text-xs font-bold text-slate-500 uppercase tracking-wide">Metode Pembayaran</div>
+
+          <div id="paymentMethods" class="grid grid-cols-3 gap-2">
+            <button data-method="tunai" class="pm-btn">
+              <span class="text-lg">💵</span><span>Tunai</span>
+            </button>
+            <button data-method="qris" class="pm-btn">
+              <span class="text-lg">📱</span><span>QRIS</span>
+            </button>
+            <button data-method="debit" class="pm-btn">
+              <span class="text-lg">💳</span><span>Debit</span>
+            </button>
+          </div>
+
+          <!-- Panel Tunai -->
+          <div id="panelTunai" class="space-y-2.5">
+            <div class="grid grid-cols-2 gap-2">
+              <button data-cash="exact" class="cash-btn col-span-2">Uang Pas</button>
+              <button data-cash="20000" class="cash-btn">Rp 20.000</button>
+              <button data-cash="50000" class="cash-btn">Rp 50.000</button>
+              <button data-cash="100000" class="cash-btn">Rp 100.000</button>
+              <button data-cash="150000" class="cash-btn">Rp 150.000</button>
+            </div>
+            <div class="relative">
+              <span class="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">Rp</span>
+              <input id="cashInput" type="number" min="0" step="1000" placeholder="Uang diterima (manual)"
+                class="w-full pl-9 pr-3 py-2.5 rounded-xl bg-white border border-slate-200 text-sm font-semibold text-slate-700 placeholder:font-medium placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 focus:border-emerald-400 transition" />
+            </div>
+            <div class="flex items-center justify-between px-3 py-2.5 rounded-xl bg-slate-900 text-white">
+              <span class="text-xs font-semibold text-slate-300">Kembalian</span>
+              <span id="changeAmount" class="font-extrabold text-emerald-400 tabular-nums">Rp 0</span>
+            </div>
+          </div>
+
+          <!-- Panel QRIS -->
+          <div id="panelQris" class="hidden">
+            <div class="rounded-xl bg-white border border-slate-200 p-4 flex flex-col items-center text-center">
+              <div id="qrBox" class="p-2.5 bg-white rounded-lg border-2 border-slate-900 shadow-sm"></div>
+              <p class="mt-2.5 text-sm font-bold text-slate-800">Scan QRIS untuk Bayar</p>
+              <p class="text-[11px] text-slate-400 mt-0.5">Menunggu konfirmasi pembayaran…</p>
+              <div class="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 text-amber-600 text-[11px] font-bold">
+                <span class="h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse"></span> Menunggu
+              </div>
+            </div>
+          </div>
+
+          <!-- Panel Debit -->
+          <div id="panelDebit" class="hidden">
+            <div class="rounded-xl bg-white border border-slate-200 p-4 flex items-center gap-3">
+              <div class="h-10 w-14 rounded-md bg-gradient-to-br from-slate-700 to-slate-900 relative shrink-0">
+                <div class="absolute top-2 left-2 h-3.5 w-4.5 rounded-sm bg-gradient-to-br from-amber-300 to-yellow-500" style="width:18px;height:14px"></div>
+                <div class="absolute bottom-1.5 left-2 right-2 h-1 bg-slate-400 rounded"></div>
+              </div>
+              <div class="leading-tight">
+                <p class="text-sm font-bold text-slate-700">Kartu Debit / Transfer</p>
+                <p class="text-[11px] text-slate-400">Tempelkan kartu pada mesin EDC</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tombol Bayar -->
+          <button id="payBtn" disabled
+            class="w-full py-4 rounded-xl bg-emerald-500 text-white font-extrabold text-[15px] shadow-lg shadow-emerald-500/25 hover:bg-emerald-600 active:scale-[.98] transition disabled:opacity-40 disabled:shadow-none disabled:cursor-not-allowed flex items-center justify-center gap-2">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+            Bayar Sekarang
+          </button>
+          <p id="payHint" class="text-[11px] text-center text-slate-400">Tambahkan produk untuk mulai transaksi</p>
+        </div>
+      </div>
+    </aside>
+  </div>
+</main>
+
+<!-- ================= MODAL STRUK ================= -->
+<div id="receiptModal" class="fixed inset-0 z-50 hidden">
+  <div class="absolute inset-0 bg-slate-900/60 modal-backdrop" data-close></div>
+  <div class="relative h-full w-full overflow-y-auto nice-scroll p-4 sm:p-6 flex items-start sm:items-center justify-center">
+    <div class="relative w-full max-w-[340px] animate-popIn">
+
+      <!-- Tombol aksi atas -->
+      <div class="no-print flex justify-between gap-2 mb-3">
+        <button onclick="window.print()" class="flex-1 py-2.5 rounded-xl bg-white/95 hover:bg-white border border-slate-200 text-slate-700 text-sm font-bold shadow-sm transition flex items-center justify-center gap-1.5">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v8H6z"/></svg>
+          Cetak
+        </button>
+        <button data-close class="flex-1 py-2.5 rounded-xl bg-white/95 hover:bg-white border border-slate-200 text-slate-700 text-sm font-bold shadow-sm transition">Tutup</button>
+      </div>
+
+      <!-- Kertas struk -->
+      <div id="receiptPaper" class="thermal-edge bg-[#FCFCFA] px-5 py-6 font-mono text-[12px] leading-[1.55] text-slate-800 shadow-[0_24px_60px_-20px_rgba(15,23,42,.55)]">
+        <div class="text-center">
+          <div class="text-[17px] font-bold tracking-tight">KASIRKU CAFE</div>
+          <div class="text-[10.5px] text-slate-500">Jl. Merdeka No. 88, Jakarta</div>
+          <div class="text-[10.5px] text-slate-500">Telp. 0812-3456-7890</div>
+          <div class="text-[10.5px] text-slate-500">NPWP 01.234.567.8-999.000</div>
+        </div>
+
+        <div class="receipt-dash my-3"></div>
+
+        <div class="text-[10.5px] text-slate-600 space-y-0.5">
+          <div class="flex justify-between"><span>No. Struk</span><span id="rcNo">#TRX-0000</span></div>
+          <div class="flex justify-between"><span>Tanggal</span><span id="rcDate">—</span></div>
+          <div class="flex justify-between"><span>Kasir</span><span>Ari (Kasir 1)</span></div>
+          <div class="flex justify-between"><span>Metode</span><span id="rcMethod">—</span></div>
+        </div>
+
+        <div class="receipt-dash my-3"></div>
+
+        <div id="rcItems" class="space-y-2"></div>
+
+        <div class="receipt-dash my-3"></div>
+
+        <div class="space-y-1">
+          <div class="flex justify-between"><span>Subtotal</span><span id="rcSubtotal">Rp 0</span></div>
+          <div class="flex justify-between text-emerald-700"><span>Diskon</span><span id="rcDiscount">- Rp 0</span></div>
+          <div class="flex justify-between"><span>Pajak PPN 11%</span><span id="rcTax">Rp 0</span></div>
+        </div>
+
+        <div class="receipt-dash my-3"></div>
+
+        <div class="flex justify-between items-center text-[15px] font-bold">
+          <span>TOTAL</span><span id="rcTotal">Rp 0</span>
+        </div>
+
+        <div class="mt-3 space-y-1 text-[11.5px]">
+          <div class="flex justify-between"><span>Tunai Diterima</span><span id="rcPaid">Rp 0</span></div>
+          <div class="flex justify-between font-bold"><span>Kembalian</span><span id="rcChange">Rp 0</span></div>
+        </div>
+
+        <div class="receipt-dash my-3"></div>
+
+        <div class="text-center text-[10.5px] text-slate-500 leading-relaxed">
+          <div class="font-bold text-slate-700 text-[12px]">TERIMA KASIH</div>
+          <div>Barang yang sudah dibeli tidak</div>
+          <div>dapat ditukar / dikembalikan.</div>
+          <div class="mt-2">— KasirKu POS Prototype —</div>
+        </div>
+      </div>
+
+      <!-- Tombol transaksi baru -->
+      <div class="no-print mt-4">
+        <button id="newTxBtn" class="w-full py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-extrabold shadow-lg shadow-emerald-500/30 active:scale-[.98] transition flex items-center justify-center gap-2">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+          Transaksi Baru
+        </button>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div id="toast" class="fixed left-1/2 -translate-x-1/2 bottom-6 z-[60] hidden">
+  <div class="px-4 py-3 rounded-xl bg-slate-900 text-white text-sm font-semibold shadow-2xl flex items-center gap-2.5 animate-toastIn">
+    <span id="toastIcon" class="text-base">✅</span>
+    <span id="toastMsg">Ditambahkan</span>
+  </div>
+</div>
+
+<script>
+/* =========================================================
+   DATA DUMMY — 12 produk kafe/ritel
+   ========================================================= */
+const PRODUCTS = [
+  { id: 1,  name: 'Kopi Susu Gula Aren', category: 'Kopi',      price: 25000, emoji: '🥤', grad: 'from-amber-200 to-orange-300', stock: 42 },
+  { id: 2,  name: 'Americano',            category: 'Kopi',      price: 20000, emoji: '☕', grad: 'from-stone-200 to-stone-400',  stock: 35 },
+  { id: 3,  name: 'Cappuccino',           category: 'Kopi',      price: 28000, emoji: '☕', grad: 'from-orange-200 to-amber-300', stock: 28 },
+  { id: 4,  name: 'Es Kopi Kelapa',       category: 'Kopi',      price: 27000, emoji: '🥥', grad: 'from-emerald-200 to-teal-300', stock: 19 },
+  { id: 5,  name: 'Matcha Latte',         category: 'Non-Kopi',  price: 27000, emoji: '🍵', grad: 'from-lime-200 to-emerald-300', stock: 24 },
+  { id: 6,  name: 'Cokelat Panas',        category: 'Non-Kopi',  price: 24000, emoji: '🍫', grad: 'from-orange-200 to-red-300',   stock: 31 },
+  { id: 7,  name: 'Teh Tarik Manis',      category: 'Non-Kopi',  price: 18000, emoji: '🧋', grad: 'from-yellow-200 to-amber-300', stock: 50 },
+  { id: 8,  name: 'Nasi Goreng Kampung',  category: 'Makanan',   price: 35000, emoji: '🍛', grad: 'from-amber-200 to-yellow-300', stock: 15 },
+  { id: 9,  name: 'Mie Goreng Jawa',      category: 'Makanan',   price: 30000, emoji: '🍜', grad: 'from-yellow-200 to-orange-300',stock: 17 },
+  { id: 10, name: 'Croissant Butter',     category: 'Makanan',   price: 22000, emoji: '🥐', grad: 'from-orange-100 to-amber-200', stock: 12 },
+  { id: 11, name: 'Kentang Goreng',       category: 'Snack',     price: 20000, emoji: '🍟', grad: 'from-yellow-200 to-orange-300',stock: 40 },
+  { id: 12, name: 'Pisang Goreng Keju',   category: 'Snack',     price: 19000, emoji: '🍌', grad: 'from-yellow-200 to-lime-300',   stock: 22 }
+];
+
+const CATEGORIES = ['Semua', 'Kopi', 'Non-Kopi', 'Makanan', 'Snack'];
+const PPN_RATE = 0.11;
+
+/* =========================================================
+   STATE
+   ========================================================= */
+const state = {
+  category: 'Semua',
+  search: '',
+  cart: [],              // [{id, qty}]
+  discountMode: 'rp',    // 'rp' | 'pct'
+  discountValue: 0,
+  ppn: true,
+  method: 'tunai',       // 'tunai' | 'qris' | 'debit'
+  cash: 0,
+  lastReceipt: null
+};
+
+/* =========================================================
+   UTIL
+   ========================================================= */
+const rupiah = n => 'Rp ' + Math.round(n).toLocaleString('id-ID');
+const rupiahNeg = n => '- ' + rupiah(n);
+const byId = id => PRODUCTS.find(p => p.id === id);
+
+function calculate() {
+  const subtotal = state.cart.reduce((s, it) => {
+    const p = byId(it.id);
+    return s + (p ? p.price * it.qty : 0);
+  }, 0);
+
+  let discount = 0;
+  if (state.discountMode === 'rp') {
+    discount = Math.min(Math.max(0, state.discountValue), subtotal);
+  } else {
+    const pct = Math.min(Math.max(0, state.discountValue), 100);
+    discount = subtotal * pct / 100;
+  }
+
+  const afterDiscount = Math.max(0, subtotal - discount);
+  const tax = state.ppn ? afterDiscount * PPN_RATE : 0;
+  const total = afterDiscount + tax;
+
+  return { subtotal, discount, tax, total };
+}
+
+function toast(msg, icon = '✅') {
+  const el = document.getElementById('toast');
+  document.getElementById('toastMsg').textContent = msg;
+  document.getElementById('toastIcon').textContent = icon;
+  el.classList.remove('hidden');
+  el.firstElementChild.classList.remove('animate-toastIn');
+  void el.offsetWidth; // reflow untuk restart animasi
+  el.firstElementChild.classList.add('animate-toastIn');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => el.classList.add('hidden'), 1600);
+}
+
+/* =========================================================
+   RENDER — FILTER KATEGORI
+   ========================================================= */
+function renderCategories() {
+  const wrap = document.getElementById('categoryFilters');
+  wrap.innerHTML = CATEGORIES.map(cat => {
+    const active = state.category === cat;
+    const count = cat === 'Semua' ? PRODUCTS.length : PRODUCTS.filter(p => p.category === cat).length;
+    return `
+      <button data-cat="${cat}"
+        class="cat-btn px-3.5 sm:px-4 py-2.5 rounded-xl text-sm font-bold transition border
+        ${active
+          ? 'bg-emerald-500 text-white border-emerald-500 shadow-md shadow-emerald-500/25'
+          : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-white hover:border-slate-300'}">
+        ${cat} <span class="${active ? 'text-emerald-100' : 'text-slate-400'} font-semibold text-xs ml-0.5">${count}</span>
+      </button>`;
+  }).join('');
+
+  wrap.querySelectorAll('.cat-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.category = btn.dataset.cat;
+      renderCategories();
+      renderProducts();
+    });
+  });
+}
+
+/* =========================================================
+   RENDER — GRID PRODUK
+   ========================================================= */
+function filteredProducts() {
+  const q = state.search.trim().toLowerCase();
+  return PRODUCTS.filter(p => {
+    const okCat = state.category === 'Semua' || p.category === state.category;
+    const okSearch = !q || p.name.toLowerCase().includes(q) || p.category.toLowerCase().includes(q);
+    return okCat && okSearch;
+  });
+}
+
+function renderProducts() {
+  const list = filteredProducts();
+  const grid = document.getElementById('productGrid');
+  const empty = document.getElementById('emptyProducts');
+  document.getElementById('productCount').textContent = list.length;
+
+  if (list.length === 0) {
+    grid.innerHTML = '';
+    empty.classList.remove('hidden');
+    return;
+  }
+  empty.classList.add('hidden');
+
+  grid.innerHTML = list.map(p => {
+    const inCart = state.cart.find(c => c.id === p.id);
+    return `
+    <button data-add="${p.id}" class="product-card group relative text-left bg-white rounded-2xl border border-slate-100 p-2.5 sm:p-3 shadow-[0_1px_2px_rgba(15,23,42,.05),0_10px_24px_-18px_rgba(15,23,42,.4)] hover:shadow-[0_2px_4px_rgba(15,23,42,.06),0_18px_34px_-18px_rgba(15,23,42,.45)] hover:border-emerald-300 focus:outline-none focus:ring-2 focus:ring-emerald-400/50">
+      ${inCart ? `<span class="absolute -top-2 -right-2 z-10 min-w-[24px] h-6 px-1.5 grid place-items-center rounded-full bg-emerald-500 text-white text-[11px] font-extrabold shadow-lg shadow-emerald-500/40 border-2 border-white">${inCart.qty}</span>` : ''}
+      <div class="aspect-[4/3] rounded-xl bg-gradient-to-br ${p.grad} grid place-items-center text-4xl sm:text-5xl mb-2.5 overflow-hidden">
+        <span class="drop-shadow-sm transition-transform duration-200 group-hover:scale-110">${p.emoji}</span>
+      </div>
+      <div class="px-0.5">
+        <span class="inline-block text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 mb-1">${p.category}</span>
+        <h3 class="font-bold text-[13px] sm:text-sm text-slate-800 leading-tight line-clamp-2 min-h-[2.4em]">${p.name}</h3>
+        <div class="flex items-end justify-between mt-1.5 gap-1">
+          <span class="font-extrabold text-emerald-600 text-sm sm:text-[15px] tabular-nums">${rupiah(p.price)}</span>
+          <span class="shrink-0 h-7 w-7 rounded-lg bg-emerald-50 text-emerald-600 grid place-items-center transition-all duration-200 group-hover:bg-emerald-500 group-hover:text-white group-hover:scale-110">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+          </span>
+        </div>
+      </div>
+    </button>`;
+  }).join('');
+}
+
+/* =========================================================
+   AKSI KERANJANG
+   ========================================================= */
+function addToCart(id) {
+  const found = state.cart.find(c => c.id === id);
+  if (found) found.qty += 1;
+  else state.cart.push({ id, qty: 1 });
+  const p = byId(id);
+  toast(`${p.name} ditambahkan`, '🛒');
+  renderAll();
+}
+
+function changeQty(id, delta) {
+  const item = state.cart.find(c => c.id === id);
+  if (!item) return;
+  item.qty += delta;
+  if (item.qty <= 0) state.cart = state.cart.filter(c => c.id !== id);
+  renderAll();
+}
+
+function removeItem(id) {
+  state.cart = state.cart.filter(c => c.id !== id);
+  renderAll();
+}
+
+function clearCart() {
+  if (state.cart.length === 0) return;
+  state.cart = [];
+  state.cash = 0;
+  renderAll();
+  toast('Keranjang dikosongkan', '🗑️');
+}
+
+/* =========================================================
+   RENDER — DAFTAR KERANJANG
+   ========================================================= */
+function renderCart() {
+  const wrap = document.getElementById('cartList');
+  const badge = document.getElementById('cartBadge');
+  const totalQty = state.cart.reduce((s, i) => s + i.qty, 0);
+  badge.textContent = totalQty;
+
+  if (state.cart.length === 0) {
+    wrap.innerHTML = `
+      <div class="py-8 px-4 text-center">
+        <div class="mx-auto h-16 w-16 rounded-2xl bg-slate-100 grid place-items-center text-3xl mb-3">🧺</div>
+        <p class="font-bold text-slate-500 text-sm">Keranjang masih kosong</p>
+        <p class="text-xs text-slate-400 mt-1">Klik produk di sebelah kiri untuk menambahkan.</p>
+      </div>`;
+    return;
+  }
+
+  wrap.innerHTML = state.cart.map(item => {
+    const p = byId(item.id);
+    return `
+    <div class="group flex items-center gap-2.5 bg-slate-50 border border-slate-100 rounded-xl px-2.5 py-2.5 animate-slideUp">
+      <div class="h-11 w-11 shrink-0 rounded-lg bg-gradient-to-br ${p.grad} grid place-items-center text-xl">${p.emoji}</div>
+      <div class="flex-1 min-w-0">
+        <p class="font-bold text-[13px] text-slate-800 truncate">${p.name}</p>
+        <p class="text-[11px] text-slate-400 font-medium tabular-nums">${rupiah(p.price)} × ${item.qty}</p>
+      </div>
+      <div class="flex items-center gap-1 shrink-0">
+        <button data-dec="${p.id}" aria-label="Kurangi" class="h-7 w-7 rounded-lg bg-white border border-slate-200 text-slate-600 font-black hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200 active:scale-90 transition grid place-items-center text-sm">−</button>
+        <span class="w-7 text-center text-[13px] font-extrabold tabular-nums text-slate-800">${item.qty}</span>
+        <button data-inc="${p.id}" aria-label="Tambah" class="h-7 w-7 rounded-lg bg-white border border-slate-200 text-slate-600 font-black hover:bg-emerald-50 hover:text-emerald-600 hover:border-emerald-200 active:scale-90 transition grid place-items-center text-sm">+</button>
+      </div>
+      <div class="flex flex-col items-end gap-1 shrink-0 pl-1">
+        <span class="font-extrabold text-[13px] text-slate-800 tabular-nums">${rupiah(p.price * item.qty)}</span>
+        <button data-del="${p.id}" aria-label="Hapus" class="h-5 w-5 rounded-md text-slate-300 hover:text-white hover:bg-rose-500 grid place-items-center transition active:scale-90">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+/* =========================================================
+   RENDER — RINGKASAN & TOMBOL BAYAR
+   ========================================================= */
+function renderSummary() {
+  const c = calculate();
+  document.getElementById('sumSubtotal').textContent = rupiah(c.subtotal);
+  document.getElementById('sumDiscount').textContent = rupiahNeg(c.discount);
+  document.getElementById('sumTax').textContent = rupiah(c.tax);
+  document.getElementById('sumTotal').textContent = rupiah(c.total);
+
+  // Diskon prefix
+  document.getElementById('discountPrefix').textContent = state.discountMode === 'rp' ? 'Rp' : '%';
+  document.getElementById('discountInput').max = state.discountMode === 'rp' ? '' : 100;
+  document.getElementById('discountInput').step = state.discountMode === 'rp' ? 1000 : 1;
+
+  document.querySelectorAll('.dmode-btn').forEach(b => {
+    const on = b.dataset.dmode === state.discountMode;
+    b.className = 'dmode-btn px-2.5 py-1 rounded-md text-[11px] font-bold transition ' +
+      (on ? 'bg-white text-emerald-600 shadow-sm' : 'text-slate-500 hover:text-slate-700');
+  });
+
+  // Kembalian
+  const change = state.cash - c.total;
+  const changeEl = document.getElementById('changeAmount');
+  if (state.method === 'tunai') {
+    if (state.cash === 0) {
+      changeEl.textContent = rupiah(0);
+      changeEl.className = 'font-extrabold text-slate-400 tabular-nums';
+    } else if (change >= 0) {
+      changeEl.textContent = rupiah(change);
+      changeEl.className = 'font-extrabold text-emerald-400 tabular-nums';
+    } else {
+      changeEl.textContent = 'Kurang ' + rupiah(Math.abs(change));
+      changeEl.className = 'font-extrabold text-rose-400 tabular-nums';
+    }
+  }
+
+  // Status tombol bayar
+  const payBtn = document.getElementById('payBtn');
+  const hint = document.getElementById('payHint');
+  const hasItems = state.cart.length > 0;
+  let canPay = true;
+  let hintMsg = 'Semua siap — selesaikan transaksi';
+
+  if (!hasItems) {
+    canPay = false;
+    hintMsg = 'Tambahkan produk untuk mulai transaksi';
+  } else if (state.method === 'tunai') {
+    if (state.cash === 0) {
+      canPay = false;
+      hintMsg = 'Masukkan uang diterima terlebih dahulu';
+    } else if (state.cash < c.total) {
+      canPay = false;
+      hintMsg = 'Uang diterima masih kurang dari total';
+    } else {
+      hintMsg = 'Kembalian ' + rupiah(state.cash - c.total);
+    }
+  } else if (state.method === 'qris') {
+    hintMsg = 'Simulasi: QRIS dianggap terkonfirmasi';
+  } else {
+    hintMsg = 'Simulasi: transaksi kartu disetujui';
+  }
+
+  payBtn.disabled = !canPay;
+  hint.textContent = hintMsg;
+}
+
+/* =========================================================
+   RENDER — METODE PEMBAYARAN
+   ========================================================= */
+function renderPayment() {
+  document.querySelectorAll('.pm-btn').forEach(b => {
+    const on = b.dataset.method === state.method;
+    b.className = 'pm-btn flex flex-col items-center justify-center gap-0.5 py-2.5 rounded-xl text-[11px] font-bold border transition ' +
+      (on
+        ? 'bg-emerald-500 text-white border-emerald-500 shadow-md shadow-emerald-500/25'
+        : 'bg-white text-slate-500 border-slate-200 hover:border-slate-300 hover:text-slate-700');
+  });
+
+  document.getElementById('panelTunai').classList.toggle('hidden', state.method !== 'tunai');
+  document.getElementById('panelQris').classList.toggle('hidden', state.method !== 'qris');
+  document.getElementById('panelDebit').classList.toggle('hidden', state.method !== 'debit');
+
+  // Aktifkan / nonaktifkan tombol cepat uang
+  const { total } = calculate();
+  document.querySelectorAll('.cash-btn').forEach(b => {
+    const val = b.dataset.cash === 'exact' ? total : Number(b.dataset.cash);
+    const disabled = state.method !== 'tunai' || val < total;
+    b.disabled = disabled;
+    b.className = 'cash-btn py-2.5 rounded-xl text-[12.5px] font-bold border transition ' +
+      (disabled
+        ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
+        : 'bg-white text-slate-700 border-slate-200 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-300 active:scale-95');
+    if (b.dataset.cash === 'exact') b.textContent = 'Uang Pas · ' + rupiah(val);
+  });
+
+  document.getElementById('cashInput').value = state.cash === 0 ? '' : state.cash;
+}
+
+/* =========================================================
+   RENDER ALL
+   ========================================================= */
+function renderAll() {
+  renderProducts();
+  renderCart();
+  renderSummary();
+  renderPayment();
+}
+
+/* =========================================================
+   STRUK / MODAL
+   ========================================================= */
+function openReceipt() {
+  const c = calculate();
+  const now = new Date();
+
+  const trxNo = 'TRX-' + String(Math.floor(1000 + Math.random() * 9000));
+  const methodLabel = { tunai: 'TUNAI', qris: 'QRIS', debit: 'DEBIT / TRANSFER' }[state.method];
+
+  const paid = state.method === 'tunai' ? state.cash : c.total;
+  const change = state.method === 'tunai' ? Math.max(0, paid - c.total) : 0;
+
+  state.lastReceipt = { no: trxNo, subtotal: c.subtotal, discount: c.discount, tax: c.tax, total: c.total, paid, change, method: methodLabel };
+
+  document.getElementById('rcNo').textContent = '#' + trxNo;
+  document.getElementById('rcDate').textContent = now.toLocaleString('id-ID', {
+    day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
+  });
+  document.getElementById('rcMethod').textContent = methodLabel;
+
+  document.getElementById('rcItems').innerHTML = state.cart.map(item => {
+    const p = byId(item.id);
+    return `
+      <div class="flex justify-between gap-2">
+        <span class="flex-1">${p.name}</span>
+        <span class="tabular-nums text-right">${rupiah(p.price * item.qty)}</span>
+      </div>
+      <div class="text-[10.5px] text-slate-500 pl-1">${item.qty} × ${rupiah(p.price)}</div>`;
+  }).join('');
+
+  document.getElementById('rcSubtotal').textContent = rupiah(c.subtotal);
+  document.getElementById('rcDiscount').textContent = rupiahNeg(c.discount);
+  document.getElementById('rcTax').textContent = rupiah(c.tax);
+  document.getElementById('rcTotal').textContent = rupiah(c.total);
+  document.getElementById('rcPaid').textContent = state.method === 'tunai' ? rupiah(paid) : '— (' + methodLabel + ')';
+  document.getElementById('rcChange').textContent = state.method === 'tunai' ? rupiah(change) : '—';
+
+  document.getElementById('receiptModal').classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+}
+
+function closeReceipt() {
+  document.getElementById('receiptModal').classList.add('hidden');
+  document.body.style.overflow = '';
+}
+
+function newTransaction() {
+  state.cart = [];
+  state.discountValue = 0;
+  state.discountMode = 'rp';
+  state.ppn = true;
+  state.method = 'tunai';
+  state.cash = 0;
+
+  document.getElementById('discountInput').value = 0;
+  document.getElementById('ppnToggle').checked = true;
+  document.getElementById('cashInput').value = '';
+
+  closeReceipt();
+  renderAll();
+  toast('Transaksi baru dimulai', '🆕');
+}
+
+/* =========================================================
+   QRIS DUMMY (pola QR dekoratif deterministik)
+   ========================================================= */
+function buildDummyQr(size = 25) {
+  const grid = Array.from({ length: size }, () => Array(size).fill(0));
+  let seed = 20240917;
+  const rand = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+
+  const reserved = Array.from({ length: size }, () => Array(size).fill(false));
+
+  function markZone(r0, c0, h, w) {
+    for (let r = r0; r < r0 + h; r++) for (let c = c0; c < c0 + w; c++) {
+      if (r >= 0 && r < size && c >= 0 && c < size) reserved[r][c] = true;
+    }
+  }
+
+  function finder(r0, c0) {
+    for (let i = 0; i < 7; i++) for (let j = 0; j < 7; j++) {
+      const border = i === 0 || i === 6 || j === 0 || j === 6;
+      const core = i >= 2 && i <= 4 && j >= 2 && j <= 4;
+      grid[r0 + i][c0 + j] = border || core ? 1 : 0;
+    }
+  }
+
+  // Zona finder + separator
+  markZone(0, 0, 8, 8);
+  markZone(0, size - 8, 8, 8);
+  markZone(size - 8, 0, 8, 8);
+
+  finder(0, 0);
+  finder(0, size - 7);
+  finder(size - 7, 0);
+
+  // Timing pattern
+  for (let i = 8; i < size - 8; i++) {
+    grid[6][i] = i % 2 === 0 ? 1 : 0;
+    grid[i][6] = i % 2 === 0 ? 1 : 0;
+    reserved[6][i] = true;
+    reserved[i][6] = true;
+  }
+
+  // Alignment pattern 5x5
+  const ac = size - 9;
+  for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) {
+    const r = ac + i, c = ac + j;
+    if (r < 0 || c < 0 || r >= size || c >= size) continue;
+    const border = Math.abs(i) === 2 || Math.abs(j) === 2;
+    const core = i === 0 && j === 0;
+    grid[r][c] = border || core ? 1 : 0;
+    reserved[r][c] = true;
+  }
+
+  // Isi acak
+  for (let r = 0; r < size; r++) for (let c = 0; c < size; c++) {
+    if (reserved[r][c]) continue;
+    grid[r][c] = rand() > 0.52 ? 1 : 0;
+  }
+
+  const box = document.getElementById('qrBox');
+  const cell = Math.floor(160 / size);
+  box.style.display = 'grid';
+  box.style.gridTemplateColumns = `repeat(${size}, ${cell}px)`;
+  box.style.gridAutoRows = `${cell}px`;
+  box.style.gap = '0px';
+  box.innerHTML = grid.map(row =>
+    row.map(v => `<div class="qr-cell ${v ? 'bg-slate-900' : 'bg-white'}"></div>`).join('')
+  ).join('');
+}
+
+/* =========================================================
+   EVENT BINDING
+   ========================================================= */
+function bindEvents() {
+  // Produk (event delegation)
+  document.getElementById('productGrid').addEventListener('click', e => {
+    const btn = e.target.closest('[data-add]');
+    if (btn) addToCart(Number(btn.dataset.add));
+  });
+
+  // Keranjang (event delegation)
+  document.getElementById('cartList').addEventListener('click', e => {
+    const inc = e.target.closest('[data-inc]');
+    const dec = e.target.closest('[data-dec]');
+    const del = e.target.closest('[data-del]');
+    if (inc) changeQty(Number(inc.dataset.inc), 1);
+    else if (dec) changeQty(Number(dec.dataset.dec), -1);
+    else if (del) removeItem(Number(del.dataset.del));
+  });
+
+  // Search
+  const searchInput = document.getElementById('searchInput');
+  const clearSearch = document.getElementById('clearSearch');
+  searchInput.addEventListener('input', () => {
+    state.search = searchInput.value;
+    clearSearch.classList.toggle('hidden', state.search.length === 0);
+    renderProducts();
+  });
+  clearSearch.addEventListener('click', () => {
+    searchInput.value = '';
+    state.search = '';
+    clearSearch.classList.add('hidden');
+    renderProducts();
+    searchInput.focus();
+  });
+
+  // Kosongkan keranjang
+  document.getElementById('clearCartBtn').addEventListener('click', clearCart);
+
+  // Mode diskon
+  document.querySelectorAll('[data-dmode]').forEach(b => {
+    b.addEventListener('click', () => {
+      state.discountMode = b.dataset.dmode;
+      state.discountValue = 0;
+      document.getElementById('discountInput').value = 0;
+      renderSummary();
+      renderPayment();
+    });
+  });
+
+  // Nilai diskon (mode % dibatasi maksimum 100)
+  document.getElementById('discountInput').addEventListener('input', e => {
+    let v = parseFloat(e.target.value);
+    const max = state.discountMode === 'pct' ? 100 : Infinity;
+    if (isNaN(v) || v < 0) v = 0;          // biarkan field kosong saat dihapus
+    if (v > max) { v = max; e.target.value = max; }
+    state.discountValue = v;
+    renderSummary();
+    renderPayment();
+  });
+
+  // Toggle PPN
+  document.getElementById('ppnToggle').addEventListener('change', e => {
+    state.ppn = e.target.checked;
+    renderSummary();
+    renderPayment();
+  });
+
+  // Metode pembayaran
+  document.querySelectorAll('.pm-btn').forEach(b => {
+    b.addEventListener('click', () => {
+      state.method = b.dataset.method;
+      renderPayment();
+      renderSummary();
+    });
+  });
+
+  // Tombol cepat uang
+  document.querySelectorAll('.cash-btn').forEach(b => {
+    b.addEventListener('click', () => {
+      if (b.disabled) return;
+      const { total } = calculate();
+      state.cash = b.dataset.cash === 'exact' ? Math.round(total) : Number(b.dataset.cash);
+      renderPayment();
+      renderSummary();
+    });
+  });
+
+  // Input uang manual
+  document.getElementById('cashInput').addEventListener('input', e => {
+    let v = parseFloat(e.target.value);
+    state.cash = (isNaN(v) || v < 0) ? 0 : v;
+    renderSummary();
+  });
+
+  // Bayar
+  document.getElementById('payBtn').addEventListener('click', () => {
+    if (document.getElementById('payBtn').disabled) return;
+    openReceipt();
+  });
+
+  // Modal
+  document.getElementById('receiptModal').addEventListener('click', e => {
+    if (e.target.hasAttribute('data-close')) closeReceipt();
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') closeReceipt();
+  });
+
+  // Transaksi baru
+  document.getElementById('newTxBtn').addEventListener('click', newTransaction);
+}
+
+function resetFilter() {
+  state.category = 'Semua';
+  state.search = '';
+  document.getElementById('searchInput').value = '';
+  document.getElementById('clearSearch').classList.add('hidden');
+  renderCategories();
+  renderProducts();
+}
+
+/* =========================================================
+   JAM
+   ========================================================= */
+function tickClock() {
+  const now = new Date();
+  document.getElementById('clock').textContent =
+    now.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) +
+    ' · ' + now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+
+/* =========================================================
+   INIT
+   ========================================================= */
+document.addEventListener('DOMContentLoaded', () => {
+  renderCategories();
+  renderAll();
+  buildDummyQr();
+  bindEvents();
+  tickClock();
+  setInterval(tickClock, 1000);
+});
+</script>
+</body>
+</html>
